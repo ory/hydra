@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -90,6 +91,22 @@ func (v *Validator) Validate(ctx context.Context, c *Client) error {
 		for k, v := range c.RequestURIs {
 			if v != "" {
 				values[fmt.Sprintf("request_uris.%d", k)] = v
+			}
+		}
+
+		if exceptions := v.r.Config().ClientHTTPPrivateIPExceptionURLs(); len(exceptions) > 0 {
+			for field, uri := range values {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, uri, nil)
+				if err != nil || req.URL.Host == "" || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+					continue
+				}
+				matches, err := httpx.MatchesInternalIPException(req, exceptions)
+				if err != nil {
+					return errors.WithStack(ErrInvalidClientMetadata.WithHintf("Client IP address is not allowed: key %s validation is failing: %s", field, err))
+				}
+				if matches {
+					delete(values, field)
+				}
 			}
 		}
 

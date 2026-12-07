@@ -24,6 +24,7 @@ import (
 	"github.com/ory/hydra/v2/internal/testhelpers"
 	"github.com/ory/hydra/v2/x"
 	"github.com/ory/x/configx"
+	"github.com/ory/x/httprouterx"
 	"github.com/ory/x/httpx"
 )
 
@@ -335,6 +336,58 @@ func TestValidateIPRanges(t *testing.T) {
 	require.NoError(t, v.ValidateDynamicRegistration(ctx, &Client{JSONWebKeysURI: "https://localhost:1234"}))
 	require.NoError(t, v.ValidateDynamicRegistration(ctx, &Client{BackChannelLogoutURI: "https://localhost:1234"}))
 	require.NoError(t, v.ValidateDynamicRegistration(ctx, &Client{RequestURIs: []string{"https://google", "https://localhost:1234"}}))
+}
+
+func TestValidatePrivateIPExceptions(t *testing.T) {
+	const jwksURI = "https://127.0.0.1/jwks.json"
+	const logoutURI = "https://127.0.0.1/logout"
+	ctx := t.Context()
+	reg := testhelpers.NewRegistryMemory(t)
+	reg.Config().MustSet(ctx, config.KeyClientHTTPNoPrivateIPRanges, true)
+	v := NewValidator(reg)
+
+	for _, tc := range []struct {
+		name       string
+		exceptions []string
+		client     *Client
+		wantField  string
+	}{
+		{"private JWKS without exception", nil, &Client{JSONWebKeysURI: jwksURI}, "jwks_uri"},
+		{"exact JWKS exception", []string{jwksURI}, &Client{JSONWebKeysURI: jwksURI}, ""},
+		{"logout exception does not exempt JWKS", []string{logoutURI}, &Client{
+			JSONWebKeysURI: jwksURI, BackChannelLogoutURI: logoutURI,
+		}, "jwks_uri"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg.Config().MustSet(ctx, config.KeyClientHTTPPrivateIPExceptionURLs, tc.exceptions)
+			err := v.Validate(ctx, tc.client)
+			if tc.wantField == "" {
+				require.NoError(t, err)
+			} else {
+				var metadataErr *fosite.RFC6749Error
+				require.ErrorAs(t, err, &metadataErr)
+				require.Equal(t, "invalid_client_metadata", metadataErr.ErrorField)
+				require.Contains(t, metadataErr.HintField, "key "+tc.wantField+" validation is failing")
+			}
+		})
+	}
+
+	t.Run("update adds an unlisted private request URI", func(t *testing.T) {
+		reg.Config().MustSet(ctx, config.KeyClientHTTPPrivateIPExceptionURLs, []string{jwksURI})
+		router := httprouterx.NewRouterAdmin()
+		NewHandler(reg).SetAdminRoutes(router)
+
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequestWithContext(ctx, http.MethodPost, ClientsHandlerPath,
+			strings.NewReader(fmt.Sprintf(`{"client_id":"private-uri-client","jwks_uri":%q}`, jwksURI))))
+		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
+
+		response = httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequestWithContext(ctx, http.MethodPut, ClientsHandlerPath+"/private-uri-client",
+			strings.NewReader(fmt.Sprintf(`{"jwks_uri":%q,"request_uris":["https://127.0.0.1/request"]}`, jwksURI))))
+		require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+		require.Contains(t, response.Body.String(), "key request_uris.0 validation is failing")
+	})
 }
 
 func TestValidateDynamicRegistration(t *testing.T) {

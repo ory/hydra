@@ -4,6 +4,7 @@
 package x
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/ory/hydra/v2/fosite"
@@ -26,6 +27,13 @@ var (
 func LogError(r *http.Request, err error, logger *logrusx.Logger) {
 	if logger == nil {
 		logger = logrusx.New("", "")
+	}
+
+	var rfcErr *fosite.RFC6749Error
+	if errors.As(err, &rfcErr) && rfcErr.CodeField >= http.StatusBadRequest && rfcErr.CodeField < http.StatusInternalServerError {
+		logger.WithRequest(r).
+			WithError(err).Infoln("An error occurred")
+		return
 	}
 
 	logger.WithRequest(r).

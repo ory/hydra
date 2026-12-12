@@ -123,6 +123,23 @@ func RunServeAll(dOpts []driver.OptionsModifier) func(cmd *cobra.Command, args [
 
 var httpMetrics = prometheusx.NewHTTPMetrics("hydra", prometheusx.HTTPPrefix, config.Version, config.Commit, config.Date)
 
+// adminExcludedRequestLogPaths returns the request paths that are not logged on
+// the admin listener when serve.admin.request_log.disable_for_health is enabled.
+//
+// The admin server adds the "/admin" prefix to every request path before the
+// request logger runs (see httprouterx.AddAdminPrefixIfNotPresentNegroni), so
+// the logger observes "/admin/health/alive" and not "/health/alive". Both forms
+// have to be excluded, otherwise the health checks are still logged.
+func adminExcludedRequestLogPaths() []string {
+	return []string{
+		healthx.AliveCheckPath,
+		healthx.ReadyCheckPath,
+		httprouterx.AdminPrefix + healthx.AliveCheckPath,
+		httprouterx.AdminPrefix + healthx.ReadyCheckPath,
+		httprouterx.AdminPrefix + prometheusx.MetricsPrometheusPath,
+	}
+}
+
 func adminServer(ctx context.Context, d *driver.RegistrySQL, sqaMetrics *metricsx.Service) (func() error, error) {
 	cfg := d.Config().ServeAdmin(contextx.RootContext)
 
@@ -130,7 +147,7 @@ func adminServer(ctx context.Context, d *driver.RegistrySQL, sqaMetrics *metrics
 		NewMiddlewareFromLogger(d.Logger(),
 			fmt.Sprintf("hydra/admin: %s", d.Config().IssuerURL(ctx).String()))
 	if cfg.RequestLog.DisableHealth {
-		logger.ExcludePaths(healthx.AliveCheckPath, healthx.ReadyCheckPath, "/admin"+prometheusx.MetricsPrometheusPath)
+		logger.ExcludePaths(adminExcludedRequestLogPaths()...)
 	}
 
 	recovery := negroni.NewRecovery()

@@ -38,6 +38,7 @@
     ],
     "scope": "hydra offline openid",
     "skip_consent": false,
+    "skip_logout_consent": false,
     "subject_type": "",
     "tos_uri": ""
   },

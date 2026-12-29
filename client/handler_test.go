@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/urfave/negroni"
+	"github.com/urfave/negroni/v3"
 
 	"github.com/ory/x/httprouterx"
 	"github.com/ory/x/sqlxx"

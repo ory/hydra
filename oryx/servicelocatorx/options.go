@@ -4,7 +4,7 @@
 package servicelocatorx
 
 import (
-	"github.com/urfave/negroni"
+	"github.com/urfave/negroni/v3"
 	"google.golang.org/grpc"
 
 	"github.com/ory/x/contextx"

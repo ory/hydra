@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jose/go-jose/v3"
+	"github.com/go-jose/go-jose/v4"
 	"github.com/gofrs/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -158,7 +158,7 @@ func (s *HandlerTestSuite) TestGrantCanNotBeCreatedWithUnknownJWK() {
 	s.Require().Error(err, "expected error, because the key type was unknown")
 	s.Assert().Equal(http.StatusBadRequest, res.StatusCode)
 	body, _ := io.ReadAll(res.Body)
-	s.Contains(gjson.GetBytes(body, "error_description").String(), "unknown json web key type")
+	s.Contains(gjson.GetBytes(body, "error_description").String(), "missing json web key type")
 }
 
 func (s *HandlerTestSuite) TestGrantCanNotBeCreatedWithMissingFields() {

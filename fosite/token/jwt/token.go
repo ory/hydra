@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/go-jose/go-jose/v3"
-	"github.com/go-jose/go-jose/v3/jwt"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/ory/x/errorsx"
 )
@@ -36,6 +36,20 @@ const (
 	JWTHeaderType      = jose.HeaderKey("typ")
 	JWTHeaderTypeValue = "JWT"
 )
+
+// SupportedSignatureAlgorithms lists the JWS algorithms go-jose can verify.
+// go-jose v4 requires callers to declare the accepted "alg" values when parsing.
+var SupportedSignatureAlgorithms = []jose.SignatureAlgorithm{
+	jose.EdDSA,
+	jose.HS256, jose.HS384, jose.HS512,
+	jose.RS256, jose.RS384, jose.RS512,
+	jose.ES256, jose.ES384, jose.ES512,
+	jose.PS256, jose.PS384, jose.PS512,
+}
+
+// parseSignatureAlgorithms additionally accepts "none" at parse time, which
+// ParseWithClaims only lets through when the Keyfunc returns UnsafeAllowNoneSignatureType.
+var parseSignatureAlgorithms = append(append([]jose.SignatureAlgorithm{}, SupportedSignatureAlgorithms...), SigningMethodNone)
 
 type unsafeNoneMagicConstant string
 
@@ -96,10 +110,10 @@ func (t *Token) SignedString(k interface{}) (rawToken string, err error) {
 
 	// A explicit conversion from type alias MapClaims
 	// to map[string]interface{} is required because the
-	// go-jose CompactSerialize() only support explicit maps
+	// go-jose Serialize() only support explicit maps
 	// as claims or structs but not type aliases from maps.
 	claims := map[string]interface{}(t.Claims)
-	rawToken, err = jwt.Signed(signer).Claims(claims).CompactSerialize()
+	rawToken, err = jwt.Signed(signer).Claims(claims).Serialize()
 	if err != nil {
 		err = &ValidationError{Errors: ValidationErrorClaimsInvalid, Inner: err}
 		return
@@ -163,7 +177,7 @@ func Parse(tokenString string, keyFunc Keyfunc) (*Token, error) {
 // If everything is kosher, err will be nil
 func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token, error) {
 	// Parse the token.
-	parsedToken, err := jwt.ParseSigned(rawToken)
+	parsedToken, err := jwt.ParseSigned(rawToken, parseSignatureAlgorithms)
 	if err != nil {
 		return &Token{}, &ValidationError{Errors: ValidationErrorMalformed, text: err.Error()}
 	}

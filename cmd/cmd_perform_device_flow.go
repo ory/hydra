@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	openapi "github.com/ory/hydra-client-go/v2"
 	"github.com/ory/hydra/v2/cmd/cliclient"
@@ -45,7 +46,10 @@ The client that will be used MUST use the "none" or "client_secret_post" token-e
 				if err != nil {
 					return fmt.Errorf("could not start debug server on port %d: %w", port, err)
 				}
-				srv := http.Server{Handler: newDeviceSrv(client)}
+				srv := http.Server{
+					Handler:           newDeviceSrv(client),
+					ReadHeaderTimeout: time.Second * 5,
+				}
 				go func() {
 					if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Debug server error: %v\n", err)

@@ -16,7 +16,7 @@ import (
 	"github.com/ory/herodot"
 
 	jwtmiddleware "github.com/auth0/go-jwt-middleware/v2"
-	"github.com/urfave/negroni"
+	"github.com/urfave/negroni/v3"
 
 	"github.com/ory/x/jwksx"
 )

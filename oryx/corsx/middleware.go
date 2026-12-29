@@ -8,7 +8,7 @@ import (
 	"net/http"
 
 	"github.com/rs/cors"
-	"github.com/urfave/negroni"
+	"github.com/urfave/negroni/v3"
 )
 
 // ContextualizedMiddleware is a context-aware CORS middleware. It allows hot-reloading CORS configuration using

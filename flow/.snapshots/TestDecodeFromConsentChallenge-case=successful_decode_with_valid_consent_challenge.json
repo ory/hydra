@@ -43,7 +43,7 @@
     "created_at": "0001-01-01T00:00:00Z",
     "updated_at": "0001-01-01T00:00:00Z",
     "skip_consent": false,
-    "skip_logout_consent": null,
+    "skip_logout_consent": false,
     "authorization_code_grant_access_token_lifespan": null,
     "authorization_code_grant_id_token_lifespan": null,
     "authorization_code_grant_refresh_token_lifespan": null,

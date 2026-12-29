@@ -377,7 +377,7 @@ func TestHandler(t *testing.T) {
 					d: "setting skip_logout_consent fails for dynamic registration",
 					payload: &client.Client{
 						RedirectURIs:      []string{"http://localhost:3000/cb"},
-						SkipLogoutConsent: sqlxx.NullBool{Bool: true, Valid: true},
+						SkipLogoutConsent: sqlxx.FalsyNullBool{Bool: true, Valid: true},
 					},
 					path:       client.DynClientsHandlerPath,
 					statusCode: http.StatusBadRequest,
@@ -386,7 +386,7 @@ func TestHandler(t *testing.T) {
 					d: "setting skip_logout_consent succeeds for admin registration",
 					payload: &client.Client{
 						RedirectURIs:      []string{"http://localhost:3000/cb"},
-						SkipLogoutConsent: sqlxx.NullBool{Bool: true, Valid: true},
+						SkipLogoutConsent: sqlxx.FalsyNullBool{Bool: true, Valid: true},
 						Secret:            "2SKZkBf2P5g4toAXXnCrr~_sDM",
 					},
 					path:       client.ClientsHandlerPath,
@@ -625,6 +625,25 @@ func TestHandler(t *testing.T) {
 			body, res = makeJSON(t, adminTs, "PUT", urlx.MustJoin(client.ClientsHandlerPath, url.PathEscape(gjson.Get(body, "client_id").String()), "lifespans"), testhelpers.TestLifespans)
 			require.Equal(t, http.StatusOK, res.StatusCode, body)
 			snapshotx.SnapshotT(t, newResponseSnapshot(body, res), snapshotx.ExceptPaths("body.client_id", "body.created_at", "body.updated_at"))
+		})
+
+		t.Run("case=skip_logout_consent defaults to false when omitted", func(t *testing.T) {
+			body, res := makeJSON(t, adminTs, "POST", client.ClientsHandlerPath, map[string]any{
+				"redirect_uris":              []string{"http://localhost:3000/cb"},
+				"token_endpoint_auth_method": "client_secret_basic",
+			})
+			require.Equal(t, http.StatusCreated, res.StatusCode, body)
+			assert.Equal(t, gjson.False, gjson.Get(body, "skip_logout_consent").Type, "POST response: %s", body)
+
+			clientID := gjson.Get(body, "client_id").String()
+			body, res = makeJSON(t, adminTs, "GET", urlx.MustJoin(client.ClientsHandlerPath, url.PathEscape(clientID)), nil)
+			require.Equal(t, http.StatusOK, res.StatusCode, body)
+			assert.Equal(t, gjson.False, gjson.Get(body, "skip_logout_consent").Type, "GET response: %s", body)
+
+			body, res = makeJSON(t, adminTs, "GET", client.ClientsHandlerPath, nil)
+			require.Equal(t, http.StatusOK, res.StatusCode, body)
+			entry := gjson.Get(body, fmt.Sprintf("#(client_id==%q).skip_logout_consent", clientID))
+			assert.Equal(t, gjson.False, entry.Type, "LIST response: %s", body)
 		})
 
 		t.Run("case=delete existing client", func(t *testing.T) {

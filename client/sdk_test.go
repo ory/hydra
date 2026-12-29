@@ -54,6 +54,7 @@ func createTestClient(prefix string) hydra.OAuth2Client {
 		Audience:           []string{},
 		Jwks:               &hydra.JsonWebKeySet{},
 		SkipConsent:        new(false),
+		SkipLogoutConsent:  new(false),
 	}
 }
 

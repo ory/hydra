@@ -69,7 +69,7 @@ func newTestClient() *client.Client {
 		Scope:                             "openid offline_access",
 		Secret:                            "original-secret",
 		SkipConsent:                       true,
-		SkipLogoutConsent:                 sqlxx.NullBool{Bool: true, Valid: true},
+		SkipLogoutConsent:                 sqlxx.FalsyNullBool{Bool: true, Valid: true},
 		SubjectType:                       "public",
 		TokenEndpointAuthMethod:           "client_secret_basic",
 		TermsOfServiceURI:                 "https://example.com/tos",
@@ -245,7 +245,7 @@ func TestUpdateClientOnlyUpdatesProvidedFlags(t *testing.T) {
 		{
 			flag:   "skip-logout-consent",
 			args:   []string{"--skip-logout-consent=false"},
-			expect: func(c *client.Client) { c.SkipLogoutConsent = sqlxx.NullBool{Bool: false, Valid: true} },
+			expect: func(c *client.Client) { c.SkipLogoutConsent = sqlxx.FalsyNullBool{Bool: false, Valid: true} },
 		},
 		{
 			flag:   "subject-type",

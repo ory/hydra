@@ -1348,6 +1348,65 @@ func TestStrategyDeviceLoginConsent(t *testing.T) {
 		_, res := makeOAuth2DeviceVerificationRequest(t, reg, hc, c, url.Values{"consent_verifier": {"does-not-exist"}})
 		assert.EqualValues(t, http.StatusForbidden, res.StatusCode)
 	})
+
+	t.Run("case=should retry device flow login with prompt=login when accepted subject differs from remembered session", func(t *testing.T) {
+		c := createDefaultClient(t)
+		hc := testhelpers.NewEmptyJarClient(t)
+
+		// 1. Anna approves a device flow with remember=true so Hydra remembers her session cookie.
+		testhelpers.NewDeviceLoginConsentUI(t, reg.Config(),
+			checkAndAcceptDeviceHandler(t, adminClient),
+			acceptLoginHandler(t, "anna", &hydra.AcceptOAuth2LoginRequest{Remember: new(true)}),
+			acceptConsentHandler(t, &hydra.AcceptOAuth2ConsentRequest{GrantScope: []string{"openid"}}),
+		)
+
+		res1, resp1 := makeOAuth2DeviceAuthRequest(t, reg, hc, c, "openid")
+		require.EqualValues(t, http.StatusOK, resp1.StatusCode)
+		devResp1 := new(oauth2.DeviceAuthResponse)
+		require.NoError(t, json.Unmarshal([]byte(res1.Raw), devResp1))
+
+		resp1, err := hc.Get(devResp1.VerificationURIComplete)
+		require.NoError(t, err)
+		require.Contains(t, reg.Config().DeviceDoneURL(ctx).String(), resp1.Request.URL.Path)
+
+		// 2. Ben approves a second device flow in the same browser cookie jar.
+		deviceCalls := 0
+		loginCalls := 0
+		var seenSkips []bool
+		baseDeviceHandler := checkAndAcceptDeviceHandler(t, adminClient)
+		testhelpers.NewDeviceLoginConsentUI(t, reg.Config(),
+			func(w http.ResponseWriter, r *http.Request) {
+				deviceCalls++
+				baseDeviceHandler(w, r)
+			},
+			checkAndAcceptLoginHandler(t, adminClient, "ben", func(t *testing.T, lr *hydra.OAuth2LoginRequest, err error) hydra.AcceptOAuth2LoginRequest {
+				require.NoError(t, err)
+				loginCalls++
+				seenSkips = append(seenSkips, lr.Skip)
+				return hydra.AcceptOAuth2LoginRequest{Subject: "ben"}
+			}),
+			acceptConsentHandler(t, &hydra.AcceptOAuth2ConsentRequest{GrantScope: []string{"openid"}}),
+		)
+
+		res2, resp2 := makeOAuth2DeviceAuthRequest(t, reg, hc, c, "openid")
+		require.EqualValues(t, http.StatusOK, resp2.StatusCode)
+		devResp2 := new(oauth2.DeviceAuthResponse)
+		require.NoError(t, json.Unmarshal([]byte(res2.Raw), devResp2))
+
+		resp2, err = hc.Get(devResp2.VerificationURIComplete)
+		require.NoError(t, err)
+		require.Contains(t, reg.Config().DeviceDoneURL(ctx).String(), resp2.Request.URL.Path)
+
+		assert.Equal(t, 1, deviceCalls, "user should not be sent back to device code verification")
+		assert.Equal(t, 2, loginCalls, "login should be retried once with skip=false")
+		assert.Equal(t, []bool{true, false}, seenSkips)
+
+		conf := oauth2Config(t, c)
+		token, err := conf.DeviceAccessToken(ctx, devResp2)
+		require.NoError(t, err)
+		claims := testhelpers.IntrospectToken(t, token.AccessToken, adminTS)
+		assert.Equal(t, "ben", claims.Get("sub").String())
+	})
 }
 
 func DropCookieJar(drop *regexp.Regexp) http.CookieJar {

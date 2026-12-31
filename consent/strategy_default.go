@@ -1223,6 +1223,9 @@ func (s *defaultStrategy) HandleOAuth2DeviceAuthorizationRequest(
 	}
 
 	// Fake an authorization request to instantiate the flow.
+	if err := r.ParseForm(); err != nil {
+		return nil, errors.WithStack(fosite.ErrInvalidRequest.WithWrap(err))
+	}
 	ar.Client = c
 	ar.Form = r.Form
 

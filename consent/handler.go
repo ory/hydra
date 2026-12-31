@@ -466,8 +466,21 @@ func (h *Handler) acceptOAuth2LoginRequest(w http.ResponseWriter, r *http.Reques
 			h.r.Writer().WriteError(w, r, err)
 			return
 		}
+		q := url.Values{"prompt": {"login"}}
+		if f.DeviceChallengeID != "" {
+			// In the device flow, f.RequestURL does not contain a device_verifier.
+			// Re-issue a device_verifier so the browser returns directly to login
+			// with prompt=login instead of restarting device code verification.
+			f.State = flow.DeviceFlowStateUnused
+			deviceVerifier, err := f.ToDeviceVerifier(ctx, h.r)
+			if err != nil {
+				h.r.Writer().WriteError(w, r, err)
+				return
+			}
+			q.Set("device_verifier", deviceVerifier)
+		}
 		h.r.Writer().Write(w, r, &flow.OAuth2RedirectTo{
-			RedirectTo: urlx.SetQuery(requestURL, url.Values{"prompt": {"login"}}).String(),
+			RedirectTo: urlx.SetQuery(requestURL, q).String(),
 		})
 		return
 	}

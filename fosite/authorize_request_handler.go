@@ -155,6 +155,15 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 	}
 
 	for k, v := range claims {
+		// An empty or null nonce in the request object (for example an unset
+		// field serialized by a JWT library) must not override a nonce passed
+		// as a regular request parameter, and null must never be stringified
+		// into the form.
+		if k == "nonce" {
+			if nonce, ok := v.(string); !ok || nonce == "" {
+				continue
+			}
+		}
 		request.Form.Set(k, fmt.Sprintf("%s", v))
 	}
 

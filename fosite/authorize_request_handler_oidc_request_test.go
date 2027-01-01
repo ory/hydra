@@ -187,6 +187,34 @@ func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
 			client:     &DefaultOpenIDConnectClient{JSONWebKeysURI: reqJWK.URL},
 			expectForm: url.Values{"state": {"some-state"}, "scope": {"foo openid"}, "request": {validNoneRequestObject}, "foo": {"bar"}, "baz": {"baz"}},
 		},
+		{
+			d:      "should keep query nonce when request object nonce is empty",
+			form:   url.Values{"scope": {"openid"}, "nonce": {"query-nonce"}, "request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": ""}, key, "kid-foo")}},
+			client: &DefaultOpenIDConnectClient{JSONWebKeys: jwks, RequestObjectSigningAlgorithm: "RS256"},
+			expectForm: url.Values{"scope": {"openid"}, "nonce": {"query-nonce"},
+				"request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": ""}, key, "kid-foo")}},
+		},
+		{
+			d:      "should keep query nonce when request object nonce is null",
+			form:   url.Values{"scope": {"openid"}, "nonce": {"query-nonce"}, "request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": nil}, key, "kid-foo")}},
+			client: &DefaultOpenIDConnectClient{JSONWebKeys: jwks, RequestObjectSigningAlgorithm: "RS256"},
+			expectForm: url.Values{"scope": {"openid"}, "nonce": {"query-nonce"},
+				"request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": nil}, key, "kid-foo")}},
+		},
+		{
+			d:      "should prefer request object nonce over query nonce",
+			form:   url.Values{"scope": {"openid"}, "nonce": {"query-nonce"}, "request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": "request-object-nonce"}, key, "kid-foo")}},
+			client: &DefaultOpenIDConnectClient{JSONWebKeys: jwks, RequestObjectSigningAlgorithm: "RS256"},
+			expectForm: url.Values{"scope": {"openid"}, "nonce": {"request-object-nonce"},
+				"request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": "request-object-nonce"}, key, "kid-foo")}},
+		},
+		{
+			d:      "should not set nonce when neither query nor request object provides one",
+			form:   url.Values{"scope": {"openid"}, "request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": nil}, key, "kid-foo")}},
+			client: &DefaultOpenIDConnectClient{JSONWebKeys: jwks, RequestObjectSigningAlgorithm: "RS256"},
+			expectForm: url.Values{"scope": {"openid"},
+				"request": {mustGenerateAssertion(t, jwt.MapClaims{"nonce": nil}, key, "kid-foo")}},
+		},
 	} {
 		t.Run(fmt.Sprintf("case=%d/description=%s", k, tc.d), func(t *testing.T) {
 			req := &AuthorizeRequest{
